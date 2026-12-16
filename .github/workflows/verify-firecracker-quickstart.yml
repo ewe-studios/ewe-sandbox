@@ -9,14 +9,14 @@ concurrency:
 jobs:
   firecracker:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4.4.0
       - name: Check the published guide pages
         shell: bash
         run: |
           set -euo pipefail
-          site=https://ewe-studios.github.io/agent-sandbox
+          site=https://ewe-studios.github.io/ewe-sandbox
           while IFS= read -r -d '' page; do
             path=$page
             if [[ $page == index.html ]]; then path=; fi
@@ -27,6 +27,50 @@ jobs:
             curl -fsSL "$site/$path" -o "$RUNNER_TEMP/guide-page.html"
             cmp "$page" "$RUNNER_TEMP/guide-page.html"
           done < <(git ls-files -z '*.html')
+      - name: Install OpenSSL 3.5
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=3.5.9
+          prefix="$RUNNER_TEMP/openssl"
+          source_dir="$RUNNER_TEMP/openssl-$version"
+          archive="$RUNNER_TEMP/openssl-$version.tar.gz"
+          curl --fail --silent --show-error --location --retry 2 \
+            --output "$archive" \
+            "https://github.com/openssl/openssl/releases/download/openssl-$version/openssl-$version.tar.gz"
+          printf '%s  %s\n' 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a "$archive" |
+            sha256sum --strict --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          (
+            cd "$source_dir"
+            ./Configure --prefix="$prefix" no-shared no-tests
+            make -j"$(nproc)"
+            make install_sw
+          )
+          "$prefix/bin/openssl" version
+          printf '%s\n' "$prefix/bin" >> "$GITHUB_PATH"
+      - name: Verify the published installer and sample
+        shell: bash
+        run: |
+          set -euo pipefail
+          site=https://ewe-studios.github.io/ewe-sandbox
+          files="$RUNNER_TEMP/pages-release"
+          mkdir -p "$files"
+          for name in install-release.sh install-release.sh.sha256 release-key.pub sandbox-release-sample.sh; do
+            curl -fsSL "$site/$name" -o "$files/$name"
+            cmp "$name" "$files/$name"
+          done
+          curl -fsSL https://raw.githubusercontent.com/ewe-studios/ewe_platform/4ccd0f2fd640090bdf74ce93046aa4f9230b53d5/scripts/sandbox/release-key.pub -o "$files/tagged-release-key.pub"
+          cd "$files"
+          printf '%s  %s\n' \
+            e2a523d76ad58b315d5704ba69e2fb77cf106d9a78fd01580ba39745d8b2971d tagged-release-key.pub \
+            99dd87ae2ba5e595bfad36e3cdaceedd223b2db25bfeb093a741d0f4574b04da install-release.sh |
+            sha256sum --strict --check
+          cmp tagged-release-key.pub release-key.pub
+          sha256sum --strict --check install-release.sh.sha256
+          bash ./install-release.sh --help | tee "$RUNNER_TEMP/installer-help"
+          grep -F -- '--download-only' "$RUNNER_TEMP/installer-help"
+          if grep -F -- '--run-firecracker-sample' "$RUNNER_TEMP/installer-help"; then exit 1; fi
       - name: Enable the Firecracker devices
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
@@ -54,8 +98,10 @@ jobs:
           export HOME="$RUNNER_TEMP/quickstart-home"
           export SHELL=/bin/bash
           mkdir -p "$HOME"
-          curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh | bash
+          files="$RUNNER_TEMP/pages-release"
+          bash "$files/install-release.sh" --tag agent_sandbox-v0.0.10 --public-key "$files/tagged-release-key.pub"
           export PATH="$HOME/.local/bin:$PATH"
+          ewe_sandbox --version | grep -Fx "agent_sandbox 0.0.10"
           ewe_sandbox --help
           ewe_sandbox run --driver docker --image alpine:3.22 -- /bin/echo hello | grep -Fx hello
           jail=$(sudo mktemp -d /var/lib/ewe-guide.XXXXXXXX)
@@ -65,14 +111,24 @@ jobs:
           sudo chmod 0755 "$jail"
           sudo install -d -m 0700 "$jail/home" "$jail/jail"
           printf '+cpu +memory +pids\n' | sudo tee "/sys/fs/cgroup/$group/cgroup.subtree_control"
-          curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh |
-            sudo env HOME="$jail/home" SHELL=/bin/bash bash -s -- --download-only
+          jail_path="$RUNNER_TEMP/openssl/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          sudo env HOME="$jail/home" SHELL=/bin/bash PATH="$jail_path" \
+            bash "$files/install-release.sh" --tag agent_sandbox-v0.0.10 --download-only \
+            --public-key "$files/tagged-release-key.pub"
+          jail_environment=(
+            "HOME=$jail/home"
+            "PATH=$jail_path"
+            "EWE_SANDBOX_JAIL_ROOT=$jail/jail"
+            "EWE_SANDBOX_JAIL_CGROUP=$group"
+            EWE_SANDBOX_JAIL_FIRST_ID=65240
+            EWE_SANDBOX_JAIL_ID_COUNT=4
+            EWE_SANDBOX_JAIL_MEMORY_OVERHEAD_MIB=96
+            EWE_SANDBOX_JAIL_TASKS_MAX=32
+          )
           sandbox() {
-            sudo env HOME="$jail/home" EWE_SANDBOX_JAIL_ROOT="$jail/jail" \
-              EWE_SANDBOX_JAIL_CGROUP="$group" EWE_SANDBOX_JAIL_FIRST_ID=65240 \
-              EWE_SANDBOX_JAIL_ID_COUNT=4 EWE_SANDBOX_JAIL_MEMORY_OVERHEAD_MIB=96 \
-              EWE_SANDBOX_JAIL_TASKS_MAX=32 "$jail/home/.local/bin/ewe_sandbox" "$@"
+            sudo env "${jail_environment[@]}" "$jail/home/.local/bin/ewe_sandbox" "$@"
           }
+          sandbox --version | grep -Fx "agent_sandbox 0.0.10"
           sandbox install --driver firecracker
           sandbox doctor --driver firecracker | tee "$RUNNER_TEMP/doctor"
           grep -Fx 'firecracker: ok' "$RUNNER_TEMP/doctor"
@@ -90,8 +146,7 @@ jobs:
           (project / "Sandboxfile").write_text(unescape(recipe) + "\n")
           (project / "hello.sh").write_text(unescape(program) + "\n")
           PYTHON
-          cd "$project"
-          sandbox image build --tag guide-program .
-          sandbox run --driver firecracker --image guide-program \
-            --kernel-name ewe/linux-kernel:6.1.155 -- /usr/local/bin/hello |
+          python3 -c 'import os; os.close(os.open("/dev/kvm", os.O_RDWR))'
+          sudo env "${jail_environment[@]}" "EWE_SANDBOX_OPERATOR=$jail/home/.local/bin/ewe_sandbox" \
+            bash "$files/sandbox-release-sample.sh" "$project" |
             grep -Fx 'Hello from the sandbox.'
