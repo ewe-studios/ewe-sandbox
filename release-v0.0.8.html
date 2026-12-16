@@ -47,7 +47,13 @@
     <section id="install">
       <h2>Install the released command</h2>
       <p>Use Bash, curl, and Python 3. On Windows, use Git Bash. The installer verifies the latest stable sandbox release and runs local runtime setup on supported hosts.</p>
-      <pre><code>curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh | bash
+      <p>This historical page is for release v0.0.8. Use the current guide for the signed installer.</p>
+      <pre><code>(
+  set -e
+  curl -fsSLO https://github.com/ewe-studios/ewe_platform/releases/download/agent_sandbox-v0.0.8/install-release.sh
+  test "$(openssl dgst -sha256 -r install-release.sh | cut -d ' ' -f 1)" = 1396e55029d764104a998393478d3a189f63dbb8779bd3a253b580956e3e875d
+  bash ./install-release.sh --tag agent_sandbox-v0.0.8
+)
 agent_sandbox --help</code></pre>
       <p>If your current shell cannot find the command, open a new shell or run <code>~/.local/bin/agent_sandbox --help</code> directly.</p>
       <table>
@@ -273,7 +279,7 @@ cargo run --locked -- tasks deploy --name &quot;$name&quot; --guest-image ewe-cf
 <pre><code>: &quot;${CLOUDFLARE_ACCESS_CLIENT_ID:?load the Access service token client identifier}&quot;
 : &quot;${CLOUDFLARE_ACCESS_CLIENT_SECRET:?load the Access service token secret}&quot;
 export CLOUDFLARE_ACCESS_CLIENT_ID CLOUDFLARE_ACCESS_CLIENT_SECRET
-curl -fsSLO https://ewe-studios.github.io/agent-sandbox/cloudflare-model.py
+curl -fsSLO https://ewe-studios.github.io/ewe-sandbox/cloudflare-model.py
 python3 cloudflare-model.py https://YOUR-PRIVATE-WORKER.YOUR-SUBDOMAIN.workers.dev</code></pre>
 <p>The program creates one local-model container and keeps its sandbox identifier. It sends a prompt to that identifier's chat route and checks the selected sandbox and model response headers.</p>
 <p>The Worker routes the request through the sandbox's Durable Object and slave. The slave forwards the allowed agent remote procedure calls to <code>ai_agentrpc</code>. The service uses llama.cpp and the image's SmolLM2 weights. The GGUF file stores those weights.</p>
@@ -305,6 +311,6 @@ docker image rm ewe-cf-guide:local</code></pre>
     </section>
   </main>
 
-  <footer><a href="https://github.com/ewe-studios/agent-sandbox">Guide source</a><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Release assets</a></footer>
+  <footer><a href="https://github.com/ewe-studios/ewe-sandbox">Guide source</a><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Release assets</a></footer>
 </body>
 </html>
