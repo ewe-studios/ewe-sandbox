@@ -32,23 +32,16 @@
     </div>
     <section id="install" aria-labelledby="install-title">
       <h2 id="install-title">Install ewe_sandbox</h2>
-      <p>Install the command on your client and on each Linux execution host.</p>
-      <p><strong>Stable release v0.0.10.</strong> The installer downloads <code>ewe_sandbox</code> and prepares the runtime on the execution host. Use Bash, curl, Python 3, and OpenSSL 3.5 or later.</p>
-      <p>Run these commands in a new directory. They check both files against the published release before installation.</p>
-      <pre><code>(
-  set -e
-  curl -fsSLO https://ewe-studios.github.io/ewe-sandbox/install-release.sh
-  curl -fsSLo release-key.pub https://raw.githubusercontent.com/ewe-studios/ewe_platform/4ccd0f2fd640090bdf74ce93046aa4f9230b53d5/scripts/sandbox/release-key.pub
-  test "$(openssl dgst -sha256 -r install-release.sh | cut -d ' ' -f 1)" = \
-    99dd87ae2ba5e595bfad36e3cdaceedd223b2db25bfeb093a741d0f4574b04da
-  test "$(openssl dgst -sha256 -r release-key.pub | cut -d ' ' -f 1)" = \
-    e2a523d76ad58b315d5704ba69e2fb77cf106d9a78fd01580ba39745d8b2971d
-  bash ./install-release.sh --tag agent_sandbox-v0.0.10
-)
-ewe_sandbox --version</code></pre>
-      <p>Expect <code>agent_sandbox 0.0.10</code>. If the command is not on your path, use <code>~/.local/bin/ewe_sandbox --version</code>.</p>
-      <p>On a Windows client, use Git Bash and add <code>--download-only</code> to the installer command. Configure the Linux execution host separately.</p>
-      <p><a href="./install-release.sh.sha256">Installer checksum</a> · <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.10/docs/release-signing.md">Release verification guide</a></p>
+      <p>Install <code>ewe_sandbox</code> on your client and each Linux execution host.</p>
+      <pre><code>curl -fsSL https://ewe-studios.github.io/ewe-sandbox/install.sh | bash</code></pre>
+      <p>Open a new terminal and check the command.</p>
+      <pre><code>ewe_sandbox --help</code></pre>
+      <p>The installer verifies release <strong>v0.0.10</strong> automatically. It requires Bash, curl, Python 3 and OpenSSL 3.5 or later. On Windows, use Git Bash.</p>
+      <details>
+        <summary>Optional manual release verification</summary>
+        <p>Use the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.10/docs/release-signing.md">release verification guide</a> to check the signed release independently.</p>
+        <p><a href="./install-release.sh">Release installer</a> · <a href="./install-release.sh.sha256">Release installer checksum</a> · <a href="./release-key.pub">Public key</a></p>
+      </details>
       <p>To prepare only Docker on an execution host, run <code>ewe_sandbox install --driver docker</code>.</p>
       <p><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.10">Stable release assets</a> · <a href="./release-v0.0.8.html">Previous release guide</a></p>
     </section>
@@ -104,21 +97,15 @@ ewe_sandbox stop --host baremetal --name docker-demo --require-clean</code></pre
 
     <section id="sample" aria-labelledby="firecracker-title">
       <h2 id="firecracker-title">Firecracker</h2>
-      <p>Use a Linux host with Kernel-based Virtual Machine (KVM) access. The default Firecracker driver uses the Linux jailer. An administrator must install the operator in a protected directory and authorize the control plane to create jails. The enrolled client needs no administrative access.</p>
+      <p>Use a Linux host with Kernel-based Virtual Machine (KVM) access. An administrator must install the operator in a protected directory and authorize the control plane to create jails.</p>
+      <p>On the execution host, install the guest assets and check the driver.</p>
+      <pre><code>ewe_sandbox install --driver firecracker
+ewe_sandbox doctor --driver firecracker</code></pre>
+      <p>Expect <code>firecracker: ok</code>. On the registered client, create a guest, run a command and stop the guest.</p>
       <pre><code>ewe_sandbox create --host baremetal --name vm-demo --driver firecracker
 ewe_sandbox exec --host baremetal --name vm-demo -- /bin/echo hello
 ewe_sandbox stop --host baremetal --name vm-demo --require-clean</code></pre>
-      <p>For a local sample, use the same Linux execution host after the administrator configures the jail. Install the release guest assets first.</p>
-      <pre><code>ewe_sandbox install --driver firecracker
-ewe_sandbox doctor --driver firecracker
-(
-  set -e
-  curl -fsSLO https://ewe-studios.github.io/ewe-sandbox/sandbox-release-sample.sh
-  test "$(openssl dgst -sha256 -r sandbox-release-sample.sh | cut -d ' ' -f 1)" = \
-    1f778a37680de70b823466acee12b73f214a8c0749e408679cf8ef71bd18c2c9
-  bash ./sandbox-release-sample.sh
-)</code></pre>
-      <p>The diagnostic reports <code>firecracker: ok</code>. The guest prints <code>Hello from the sandbox.</code> The script stops the guest and removes its example image.</p>
+      <p>The guest prints <code>hello</code>. For a local image build, see the <a href="./sandbox-release-sample.sh">optional sample script</a>.</p>
       <p>Use the <a href="./kernelfile.html#use-kernel">custom kernel example</a> to select a built kernel and image.</p>
       <p>Get the <a href="https://github.com/ewe-studios/ewe_platform/releases/download/agent_sandbox-v0.0.10/sandbox-named-host-slave-examples.tar.gz">signed named-host examples</a> for separate operator and guest hosts.</p>
     </section>
