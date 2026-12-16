@@ -114,7 +114,8 @@ jobs:
           jail_path="$RUNNER_TEMP/openssl/bin:/usr/bin:/bin:/usr/sbin:/sbin"
           sudo env HOME="$jail/home" SHELL=/bin/bash PATH="$jail_path" \
             bash "$files/install-release.sh" --tag agent_sandbox-v0.0.10 --download-only \
-            --public-key "$files/tagged-release-key.pub"
+            --public-key "$files/tagged-release-key.pub" \
+            --package-dir "$jail/versions" --bin-dir "$jail/bin"
           jail_environment=(
             "HOME=$jail/home"
             "PATH=$jail_path"
@@ -126,7 +127,7 @@ jobs:
             EWE_SANDBOX_JAIL_TASKS_MAX=32
           )
           sandbox() {
-            sudo env "${jail_environment[@]}" "$jail/home/.local/bin/ewe_sandbox" "$@"
+            sudo env "${jail_environment[@]}" "$jail/bin/ewe_sandbox" "$@"
           }
           sandbox --version | grep -Fx "agent_sandbox 0.0.10"
           sandbox install --driver firecracker
@@ -147,6 +148,6 @@ jobs:
           (project / "hello.sh").write_text(unescape(program) + "\n")
           PYTHON
           python3 -c 'import os; os.close(os.open("/dev/kvm", os.O_RDWR))'
-          sudo env "${jail_environment[@]}" "EWE_SANDBOX_OPERATOR=$jail/home/.local/bin/ewe_sandbox" \
+          sudo env "${jail_environment[@]}" "EWE_SANDBOX_OPERATOR=$jail/bin/ewe_sandbox" \
             bash "$files/sandbox-release-sample.sh" "$project" |
             grep -Fx 'Hello from the sandbox.'
