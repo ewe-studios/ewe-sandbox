@@ -28,21 +28,35 @@
         <a href="#sample">Firecracker</a>
         <a href="#build">Kernels and images</a>
         <a href="#cloudflare">Cloudflare</a>
+        <a href="#task-history">Task recovery (preview)</a>
       </nav>
     </div>
     <section id="install" aria-labelledby="install-title">
       <h2 id="install-title">Install ewe_sandbox</h2>
-      <p>Install <code>ewe_sandbox</code> on your client and each Linux execution host.</p>
+      <p>Run this once on each client and execution host. The installer verifies release <strong>v0.0.10</strong>.</p>
+      <p>You need Bash, curl, Python 3 and OpenSSL 3.5 or later. On Windows, use Git Bash.</p>
       <pre><code>curl -fsSL https://ewe-studios.github.io/ewe-sandbox/install.sh | bash</code></pre>
-      <p>Open a new terminal and check the command.</p>
-      <pre><code>ewe_sandbox --help</code></pre>
-      <p>The installer verifies release <strong>v0.0.10</strong> automatically. It requires Bash, curl, Python 3 and OpenSSL 3.5 or later. On Windows, use Git Bash.</p>
+      <p><strong>Client only?</strong> Open a new terminal and <a href="#host-setup">connect to a host</a>. Windows uses a remote host.</p>
+      <h3>Prepare a local host</h3>
+      <p>Open a new terminal on Linux or a Mac with Apple silicon. For Docker only, use the <a href="#docker-setup">Docker instructions</a>.</p>
+      <pre><code>ewe_sandbox install
+ewe_sandbox doctor</code></pre>
+      <p><code>install</code> prepares the guest and kernel. Linux selects Firecracker by default. Apple silicon uses libkrun.</p>
+      <p>Check your driver's line for <code>ok</code>. One usable driver is enough for <code>doctor</code> to report success.</p>
+      <p>If you see <code>not usable</code>, read the failed checks below it. <code>doctor</code> reports problems without changing the host.</p>
+      <details>
+        <summary>Driver checks and installation limits</summary>
+        <p>For a private network on Linux, run <code>ewe_sandbox doctor --driver firecracker</code>. The basic check skips this network test. See the <a href="#sample">Firecracker host requirements</a> for permissions and hardware support.</p>
+        <p>For libkrun, run <code>ewe_sandbox doctor --driver libkrun</code>.</p>
+        <p>Linux needs administrator permission to install missing packages with <code>apt-get</code> or <code>dnf</code>. Other Linux package managers need manual installation.</p>
+        <p>On a Mac, disk formatting needs <code>mkfs.ext4</code>. The driver check does not detect a missing formatter.</p>
+        <p>Neither check verifies the named guest and matching kernel. See <a href="https://github.com/ewe-studios/ewe_platform/issues/2825">known gaps in doctor</a>.</p>
+      </details>
       <details>
         <summary>Optional manual release verification</summary>
         <p>Use the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.10/docs/release-signing.md">release verification guide</a> to check the signed release independently.</p>
         <p><a href="./install-release.sh">Release installer</a> · <a href="./install-release.sh.sha256">Release installer checksum</a> · <a href="./release-key.pub">Public key</a></p>
       </details>
-      <p>To prepare only Docker on an execution host, run <code>ewe_sandbox install --driver docker</code>.</p>
       <p><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.10">Stable release assets</a> · <a href="./release-v0.0.8.html">Previous release guide</a></p>
     </section>
 
@@ -59,32 +73,38 @@
           <tr><th scope="row"><code>host</code></th><td>A named process on a supported Linux control plane. It uses the host account's permissions.</td></tr>
         </tbody>
       </table>
-      <p>Use the operator on a Linux host with Docker Engine. Run from a terminal on that host.</p>
+      <h3 id="docker-setup">Docker only</h3>
+      <p>Start Docker Engine on the Linux host first. The operator does not install Docker Engine.</p>
+      <pre><code>ewe_sandbox install --driver docker</code></pre>
+      <p>Use the installation report to check Docker. The <code>doctor --driver</code> option does not accept <code>docker</code>.</p>
+      <p>Run this example on the same host. Expect <code>hello</code>.</p>
       <pre><code>ewe_sandbox run --driver docker --image alpine:3.22 -- /bin/echo hello</code></pre>
     </section>
 
     <section class="guide-group" id="host-setup" aria-labelledby="host-setup-title">
       <h2 id="host-setup-title">Register bare-metal and VPS hosts</h2>
       <p>A bare-metal server or virtual private server (VPS) can run the Linux control plane. For Firecracker, use a host with Kernel-based Virtual Machine (KVM) access. Check that your VPS provider exposes it.</p>
-      <p id="managed-enrollment"><strong>On each Linux host.</strong> Start the control plane and limit firewall access to your client.</p>
+      <details>
+        <summary>Optional remote setup · Start a listener and register your client</summary>
+        <p id="managed-enrollment"><strong>On each Linux host.</strong> Start the control plane and limit firewall access to your client.</p>
       <pre><code>ewe_sandbox serve --address 0.0.0.0 --port 7070 \
   --endpoint https://192.0.2.24:7070</code></pre>
       <p><code>0.0.0.0</code> binds the listener on every IPv4 interface. Replace the example HTTPS origin with the address clients reach. Use that origin in the invitation.</p>
-      <p>Omit <code>--driver</code> to use the host's enabled drivers. To restrict a listener to one driver, choose one of these commands.</p>
-      <pre><code>ewe_sandbox serve --address 0.0.0.0 --port 7070 --driver docker
-ewe_sandbox serve --address 0.0.0.0 --port 7070 --driver firecracker</code></pre>
-      <p>Set <code>--endpoint</code> when the host cannot select one reachable address. A restricted listener accepts only that driver.</p>
-      <p><strong>On the client.</strong> Use the host's Secure Shell (SSH) administration account. Replace the two example destinations and addresses with your own. The remote command and listener must use the same host account.</p>
-      <pre><code>ssh -T operator@baremetal.example.com '"$HOME/.local/bin/ewe_sandbox" invite --endpoint https://192.0.2.24:7070' |
-  ewe_sandbox hosts add baremetal
-
-ssh -T operator@vps.example.com '"$HOME/.local/bin/ewe_sandbox" invite --endpoint https://192.0.2.25:7070' |
-  ewe_sandbox hosts add vps</code></pre>
+      <p><strong>On the client.</strong> Use the host's Secure Shell (SSH) administration account. Replace the example account and address with your own. The remote command and listener must use the same host account.</p>
+      <pre><code>ssh -T operator@baremetal.example.com '"$HOME/.local/bin/ewe_sandbox" invite --endpoint https://192.0.2.24:7070' | ewe_sandbox hosts add baremetal</code></pre>
       <p>The default invitation expires in ten minutes and permits one enrollment. The pipe transfers it on standard input. Keep invitations out of command arguments, logs, and messages.</p>
       <p>Mutual Transport Layer Security (mTLS) verifies both ends. The client saves its certificate and host registration. A new terminal can reconnect with <code>ewe_sandbox list --host baremetal</code>.</p>
-      <p id="host-bearer">For independently managed certificates, use the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.10/docs/sandbox.md#supply-a-server-certificate-and-bearer-token">explicit certificate and bearer token option</a>.</p>
-      <pre><code>ewe_sandbox hosts add https baremetal-bearer --endpoint https://192.0.2.24:7070 \
-  --ca-file ./host-ca.pem --token-file ./caller.token</code></pre>
+      <details>
+        <summary>Optional listener and certificate settings</summary>
+        <p>Omit <code>--driver</code> to use the host's enabled drivers. To restrict a listener to one driver, choose one of these commands.</p>
+        <pre><code>ewe_sandbox serve --address 0.0.0.0 --port 7070 --driver docker
+  ewe_sandbox serve --address 0.0.0.0 --port 7070 --driver firecracker</code></pre>
+        <p>Set <code>--endpoint</code> when the host cannot select one reachable address. A restricted listener accepts only that driver.</p>
+        <p id="host-bearer">For independently managed certificates, use the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.10/docs/sandbox.md#supply-a-server-certificate-and-bearer-token">explicit certificate and bearer token option</a>.</p>
+        <pre><code>ewe_sandbox hosts add https baremetal-bearer --endpoint https://192.0.2.24:7070 \
+    --ca-file ./host-ca.pem --token-file ./caller.token</code></pre>
+      </details>
+      </details>
     </section>
 
     <section id="docker" aria-labelledby="docker-title">
@@ -98,7 +118,7 @@ ewe_sandbox stop --host baremetal --name docker-demo --require-clean</code></pre
     <section id="sample" aria-labelledby="firecracker-title">
       <h2 id="firecracker-title">Firecracker</h2>
       <p>Use a Linux host with Kernel-based Virtual Machine (KVM) access. An administrator must install the operator in a protected directory and authorize the control plane to create jails.</p>
-      <p>On the execution host, install the guest assets and check the driver.</p>
+      <p>If you already ran the default installation, check the Firecracker result. To prepare only Firecracker, use these commands.</p>
       <pre><code>ewe_sandbox install --driver firecracker
 ewe_sandbox doctor --driver firecracker</code></pre>
       <p>Expect <code>firecracker: ok</code>. On the registered client, create a guest, run a command and stop the guest.</p>
@@ -150,12 +170,36 @@ CMD ["python3", "/app/agent.py"]</code></pre>
 ewe_sandbox list --host edge</code></pre>
       <p>Registration verifies the deployed endpoint. See <a href="./sandboxfile.html#cloudflare">Worker recipes</a> for project build inputs.</p>
     </section>
+
+    <section id="task-history" aria-labelledby="task-history-title">
+      <h2 id="task-history-title">Recover a task (preview)</h2>
+      <p><strong>Release v0.0.10 does not include these commands.</strong> Use a preview operator and matching control plane that support task history.</p>
+      <p>A task records one operation. Your client and the control plane keep its history under the same identifier.</p>
+      <p>On the client, use your registered host name in place of <code>edge</code>. Sign in as the original caller.</p>
+      <pre><code>ewe_sandbox tasks list --host edge</code></pre>
+      <p>Replace <code>TASK</code> with the identifier from the list. Check the last confirmed step before you continue.</p>
+      <pre><code>ewe_sandbox tasks show TASK --host edge</code></pre>
+      <p>If the task permits recovery, continue the same task.</p>
+      <pre><code>ewe_sandbox tasks resume TASK --host edge</code></pre>
+      <p>If the task reports <code>blocked</code>, check the reason. Some operations need the original inputs.</p>
+      <p>See the <a href="https://github.com/ewe-studios/ewe_platform/blob/master/backends/foundation_sandbox/docs/guides/how-to-recover-a-sandbox-task.md">recovery guide</a> for local history, retries and cancellation.</p>
+    </section>
   </main>
   <footer>
     <a href="https://github.com/ewe-studios/ewe-sandbox">Guide source</a>
     <a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.10">Stable release assets</a>
   </footer>
   <script>
+    function revealSection() {
+      const target = document.getElementById(window.location.hash.slice(1));
+      if (!target?.closest("details")) return;
+      for (let item = target.parentElement; item; item = item.parentElement) {
+        if (item.tagName === "DETAILS") item.open = true;
+      }
+      target.scrollIntoView();
+    }
+    revealSection();
+    window.addEventListener("hashchange", revealSection);
     const releaseSections = new Set(["accounts", "accounts-title", "cleanup", "cleanup-title", "control", "deployment", "deployment-title", "generic-cloudflare", "generic-cloudflare-title", "guest", "guest-title", "kernel", "kernel-title", "preview", "protected", "protected-title", "same-host", "same-host-title", "source", "source-title", "tasks", "tasks-title", "turn", "turn-title"]);
     const section = window.location.hash.slice(1);
     if (releaseSections.has(section)) {
